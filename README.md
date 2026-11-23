@@ -305,7 +305,9 @@ Parity with the vanilla app:
 - Delete individual tasks, clear the to-do list, or clear history
 - Account chip, log out, and a pending-task count in the browser tab title
 - Light/dark theme toggle that starts from the system preference, remembers
-  the chosen mode, and keeps text and controls readable in both themes
+  the chosen mode, and keeps text and controls readable in both themes. Day mode
+  uses a warm, sunlit cream-and-amber palette; night mode uses deep emerald
+  greens instead of blue undertones
 - Responsive, keyboard-accessible layout that reflows from 320px phones through
   tablets and 200% zoom to wide desktops, with touch-sized controls, wrapped
   long text, and popovers that stay inside the viewport

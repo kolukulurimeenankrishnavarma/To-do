@@ -1,18 +1,19 @@
 /* ---------- Design tokens ---------- */
 :root {
   color-scheme: light;
-  --bg: #f4f5fb;
-  --surface: #ffffff;
-  --surface-muted: #f6f7fc;
-  --border: #e5e7f1;
-  --border-strong: #cbd0e3;
-  --text: #1a1c2b;
-  --text-muted: #5f657e;
-  --accent: #6366f1;
-  --accent-strong: #4f46e5;
-  --accent-soft: #eef0ff;
-  --success: #047857;
-  --success-soft: #e8faf3;
+  /* Warm, sunlit day mode */
+  --bg: #fff8ee;
+  --surface: #fffdf9;
+  --surface-muted: #fff3e4;
+  --border: #f0dcc4;
+  --border-strong: #dcbc97;
+  --text: #35241a;
+  --text-muted: #7b6150;
+  --accent: #ea580c;
+  --accent-strong: #c2410c;
+  --accent-soft: #ffedd5;
+  --success: #15803d;
+  --success-soft: #dcfce7;
   --on-success: #ffffff;
   --danger: #dc2626;
   --danger-strong: #b91c1c;
@@ -20,38 +21,51 @@
   --on-danger: #ffffff;
   --warning: #b45309;
   --warning-soft: #fef3c7;
-  --shadow: 0 12px 32px rgba(23, 25, 60, 0.06);
-  --popover-shadow: 0 20px 50px rgba(20, 24, 60, 0.18);
-  --primary-start: #4f46e5;
-  --primary-end: #7c3aed;
-  --on-primary: #ffffff;
-  --primary-shadow: rgba(79, 70, 229, 0.28);
+  --shadow: 0 12px 32px rgba(124, 76, 30, 0.1);
+  --shadow-subtle: 0 1px 5px rgba(94, 54, 12, 0.14);
+  --popover-shadow: 0 20px 50px rgba(94, 54, 12, 0.18);
+  --primary-start: #fb923c;
+  --primary-end: #f59e0b;
+  --on-primary: #3b2415;
+  --primary-shadow: rgba(234, 88, 12, 0.28);
+  --title-gradient-end: #ea580c;
+  --glow-a: rgba(251, 146, 60, 0.22);
+  --glow-b: rgba(250, 204, 21, 0.18);
   --radius: 18px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0d14;
-  --surface: #141824;
-  --surface-muted: #1b2030;
-  --border: #242a3b;
-  --border-strong: #3a4260;
-  --text: #eceef7;
-  --text-muted: #a7aec6;
-  --accent: #818cf8;
-  --accent-strong: #a5b4fc;
-  --accent-soft: rgba(129, 140, 248, 0.16);
+  /* Deep emerald night mode — no blue or violet undertones */
+  --bg: #04150f;
+  --surface: #0b241a;
+  --surface-muted: #103227;
+  --border: #1b4938;
+  --border-strong: #2f6f56;
+  --text: #e8fff4;
+  --text-muted: #9fcdb8;
+  --accent: #34d399;
+  --accent-strong: #6ee7b7;
+  --accent-soft: rgba(52, 211, 153, 0.14);
   --success: #34d399;
   --success-soft: rgba(52, 211, 153, 0.14);
-  --on-success: #052e22;
+  --on-success: #03271d;
   --danger: #f87171;
   --danger-strong: #fca5a5;
   --danger-soft: rgba(248, 113, 113, 0.14);
   --on-danger: #2a0a0a;
   --warning: #fbbf24;
   --warning-soft: rgba(251, 191, 36, 0.14);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-  --popover-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --shadow-subtle: 0 1px 5px rgba(0, 0, 0, 0.45);
+  --popover-shadow: 0 20px 50px rgba(0, 0, 0, 0.62);
+  --primary-start: #047857;
+  --primary-end: #065f46;
+  --on-primary: #ffffff;
+  --primary-shadow: rgba(16, 185, 129, 0.25);
+  --title-gradient-end: #6ee7b7;
+  --glow-a: rgba(16, 185, 129, 0.16);
+  --glow-b: rgba(52, 211, 153, 0.1);
 }
 
 /* ---------- Base ---------- */
@@ -85,12 +99,12 @@ body::before {
   pointer-events: none;
   background: radial-gradient(
       40% 360px at 18% 22%,
-      rgba(99, 102, 241, 0.18),
+      var(--glow-a),
       transparent 70%
     ),
     radial-gradient(
       35% 300px at 82% 6%,
-      rgba(236, 72, 153, 0.12),
+      var(--glow-b),
       transparent 70%
     );
 }
@@ -284,7 +298,11 @@ svg {
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.1;
-  background: linear-gradient(120deg, var(--accent-strong), #a855f7 70%);
+  background: linear-gradient(
+    120deg,
+    var(--accent-strong),
+    var(--title-gradient-end) 70%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -667,11 +685,11 @@ svg {
   padding: 0 14px;
   font-size: 12.5px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
   border: 0;
   border-radius: 9px;
-  box-shadow: 0 6px 14px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 6px 14px var(--primary-shadow);
 }
 
 .btn--save:hover {
@@ -699,15 +717,15 @@ svg {
   font-size: 14.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
   border: 0;
-  box-shadow: 0 8px 18px rgba(99, 102, 241, 0.28);
+  box-shadow: 0 8px 18px var(--primary-shadow);
 }
 
 .btn--primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 22px rgba(99, 102, 241, 0.36);
+  box-shadow: 0 10px 22px var(--primary-shadow);
 }
 
 .btn--primary:active {
@@ -1007,7 +1025,7 @@ svg {
   background: var(--surface);
   border: 2px solid var(--accent);
   border-radius: 50%;
-  box-shadow: 0 1px 5px rgba(20, 24, 60, 0.2);
+  box-shadow: var(--shadow-subtle);
   cursor: grab;
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
@@ -1035,7 +1053,7 @@ svg {
   background: var(--surface);
   border: 2px solid var(--accent);
   border-radius: 50%;
-  box-shadow: 0 1px 5px rgba(20, 24, 60, 0.2);
+  box-shadow: var(--shadow-subtle);
   cursor: grab;
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
@@ -1747,7 +1765,7 @@ svg {
   height: 22px;
   font-size: 11px;
   font-weight: 800;
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
   border-radius: 50%;
 }
@@ -1835,10 +1853,10 @@ svg {
   place-items: center;
   width: 38px;
   height: 38px;
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
   border-radius: 11px;
-  box-shadow: 0 8px 18px rgba(99, 102, 241, 0.28);
+  box-shadow: 0 8px 18px var(--primary-shadow);
 }
 
 .auth__logo svg {
@@ -2050,13 +2068,13 @@ svg {
 }
 
 .workspace-toggle__btn--active {
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
-  box-shadow: 0 4px 10px rgba(99, 102, 241, 0.24);
+  box-shadow: 0 4px 10px var(--primary-shadow);
 }
 
 .workspace-toggle__btn--active:hover {
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .workspace-toggle__badge {
@@ -2112,7 +2130,7 @@ svg {
 .auth__mode--active {
   color: var(--text);
   background: var(--surface);
-  box-shadow: 0 2px 8px rgba(20, 24, 60, 0.08);
+  box-shadow: var(--shadow-subtle);
 }
 
 /* Country picker */
@@ -2375,7 +2393,7 @@ svg {
   place-items: center;
   width: 46px;
   height: 46px;
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
   border-radius: 50%;
 }
@@ -2711,7 +2729,7 @@ svg {
   place-items: center;
   width: 30px;
   height: 30px;
-  color: #fff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
   border-radius: 50%;
 }

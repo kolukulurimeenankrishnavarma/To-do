@@ -2006,7 +2006,7 @@ test("theme toggle switches between light and dark and remembers the choice", as
     "aria-label",
     "Switch to dark mode",
   );
-  await expect.poll(background).toBe("#f4f5fb");
+  await expect.poll(background).toBe("#fff8ee");
 
   await page.locator("#theme-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -2014,16 +2014,16 @@ test("theme toggle switches between light and dark and remembers the choice", as
     "aria-label",
     "Switch to light mode",
   );
-  await expect.poll(background).toBe("#0b0d14");
+  await expect.poll(background).toBe("#04150f");
 
   // The choice survives a reload instead of following the system preference.
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect.poll(background).toBe("#0b0d14");
+  await expect.poll(background).toBe("#04150f");
 
   await page.locator("#theme-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect.poll(background).toBe("#f4f5fb");
+  await expect.poll(background).toBe("#fff8ee");
 });
 
 test("mobile layout stays within the viewport and dark mode applies", async ({
@@ -2071,7 +2071,7 @@ test("mobile layout stays within the viewport and dark mode applies", async ({
           .trim(),
       ),
     )
-    .toBe("#0b0d14");
+    .toBe("#04150f");
 
   await assertFitsViewport(page, "390 dark mode");
   await page.screenshot({
