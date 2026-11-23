@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { AppState, CheckIn, CompletedTask, Task } from "../types";
+import type { AppState, CompletedTask, Task } from "../types";
 import {
   addLimitNudge,
-  buildCheckIn,
-  currentCheckIn,
+  BASELINE_ACTIVE_DAYS,
   DAY_MS,
-  emptyInsights,
   localDayKey,
-  normalizeInsights,
   personalBaseline,
-  questionsForDay,
   recommendedDeadlineAdvice,
   repeatedTaskPatterns,
-  sortBestFit,
-  taskSuggestions,
+  titleKey,
 } from "./insights";
 
 function localNoon(dayOffset: number): number {
@@ -58,7 +53,9 @@ function baselineState(
     const createdAt = localNoon(day) - 3 * 60 * 60 * 1000;
     const completedAt = localNoon(day) + 2 * 60 * 60 * 1000;
     for (let index = 0; index < completionsPerDay; index += 1) {
-      history.push(completed(`h-${day}-${index}`, `Done ${index}`, createdAt, completedAt));
+      history.push(
+        completed(`h-${day}-${index}`, `Done ${index}`, createdAt, completedAt),
+      );
     }
     for (let index = 0; index < openPerDay; index += 1) {
       tasks.push(task(`t-${day}-${index}`, `Open ${index}`, { createdAt }));
@@ -68,69 +65,17 @@ function baselineState(
   return { tasks, history };
 }
 
-describe("daily check-in rotation", () => {
-  it("asks three unique questions and changes the whole set each day", () => {
-    const first = questionsForDay("2026-01-01");
-    const second = questionsForDay("2026-01-02");
-
-    expect(first).toHaveLength(3);
-    expect(new Set(first.map((item) => item.id)).size).toBe(3);
-    expect(new Set(second.map((item) => item.id)).size).toBe(3);
-    expect(second.map((item) => item.id).some((id) => first.some((q) => q.id === id))).toBe(
-      false,
-    );
-    expect(questionsForDay("2026-01-01")).toEqual(first);
-  });
-
-  it("averages mood answers and clamps direct inputs", () => {
-    const checkIn = buildCheckIn("2026-01-01", 9, 600, [
-      { id: "a", prompt: "A", value: 5 },
-      { id: "b", prompt: "B", value: 4 },
-      { id: "c", prompt: "C", value: 3 },
-    ]);
-
-    expect(checkIn).toMatchObject({
-      day: "2026-01-01",
-      energy: 5,
-      mood: 4,
-      timeWindow: 480,
-    });
-    expect(checkIn.createdAt).toBeGreaterThan(0);
-    expect(checkIn.answers).toHaveLength(3);
-  });
-
-  it("normalizes stored check-ins and ignores malformed answers", () => {
-    const checkIn = buildCheckIn("2026-01-01", 3, 45, [
-      { id: "a", prompt: "A", value: 4 },
-      { id: "b", prompt: "B", value: 2 },
-    ]);
-    const restored = normalizeInsights({
-      version: 1,
-      checkIn,
-      lastPromptDay: "2026-01-01",
-      updatedAt: 12,
-    });
-
-    expect(restored.checkIn).toEqual(checkIn);
-    expect(restored.lastPromptDay).toBe("2026-01-01");
-    expect(normalizeInsights({ checkIn: { day: "nope" } })).toEqual(emptyInsights());
-    expect(
-      normalizeInsights({
-        checkIn: {
-          ...checkIn,
-          answers: [checkIn.answers[0], checkIn.answers[0]],
-        },
-      }).checkIn?.answers,
-    ).toHaveLength(1);
-  });
-
-  it("only treats a same-day check-in as active", () => {
-    const checkIn: CheckIn = buildCheckIn("2026-01-01", 4, 60, [
-      { id: "a", prompt: "A", value: 4 },
-    ]);
-    expect(currentCheckIn({ ...emptyInsights(), checkIn }, "2026-01-01")).toBe(checkIn);
-    expect(currentCheckIn({ ...emptyInsights(), checkIn }, "2026-01-02")).toBeNull();
+describe("local day keys and title normalization", () => {
+  it("uses calendar-local day keys", () => {
     expect(localDayKey(localNoon(0))).toBe("2026-01-01");
+    expect(DAY_MS).toBe(86_400_000);
+    expect(BASELINE_ACTIVE_DAYS).toBe(7);
+  });
+
+  it("ignores issue-like suffixes when comparing titles", () => {
+    expect(titleKey("Review report #7")).toBe("review report");
+    expect(titleKey("Review report #7-2")).toBe("review report");
+    expect(titleKey("Review report #7.3")).toBe("review report");
   });
 });
 
@@ -145,10 +90,11 @@ describe("personal baseline and add nudge", () => {
   });
 
   it("stays inactive until seven active days exist", () => {
-    const baseline = personalBaseline(baselineState(6, 6, 4));
+    const state = baselineState(6, 6, 4);
+    const baseline = personalBaseline(state);
     expect(baseline.ready).toBe(false);
     expect(baseline.dailyStreak).toBe(0);
-    expect(addLimitNudge(baselineState(6, 6, 4), baseline, localNoon(8))).toBeNull();
+    expect(addLimitNudge(state, baseline, localNoon(8))).toBeNull();
   });
 
   it("nudges at the streak without blocking more tasks", () => {
@@ -166,6 +112,13 @@ describe("personal baseline and add nudge", () => {
     const nudge = addLimitNudge(atStreak, baseline, now);
     expect(nudge).toContain("6 tasks today");
     expect(nudge).toContain("streak is about 6");
+    expect(
+      addLimitNudge(
+        { ...atStreak, tasks: [...atStreak.tasks, task("extra", "Extra", { createdAt: now })] },
+        baseline,
+        now,
+      ),
+    ).toContain("7 tasks today");
   });
 });
 
@@ -189,27 +142,16 @@ describe("repeated task deadlines", () => {
     expect(advice).toContain("4 days");
     expect(recommendedDeadlineAdvice("Write launch plan", patterns)).toBeNull();
   });
-});
 
-describe("task suggestions", () => {
-  const light = task("light", "review notes", { progress: 80 });
-  const complex = task("complex", "refactor api", { progress: 10 });
-  const low: CheckIn = buildCheckIn("2026-01-01", 1, 20, [
-    { id: "a", prompt: "A", value: 2 },
-  ]);
-  const high: CheckIn = buildCheckIn("2026-01-01", 5, 120, [
-    { id: "a", prompt: "A", value: 5 },
-  ]);
-
-  it("fits quick wins when energy and time are low", () => {
-    expect(sortBestFit([complex, light], low, Date.now())[0].id).toBe("light");
-    const suggestions = taskSuggestions([complex, light], low, Date.now());
-    expect(suggestions.fit[0].taskId).toBe("light");
-    expect(suggestions.boost.some((item) => item.taskId === "light")).toBe(true);
-  });
-
-  it("fits deeper work when energy and time are high", () => {
-    expect(sortBestFit([light, complex], high, Date.now())[0].id).toBe("complex");
-    expect(taskSuggestions([], null, Date.now())).toEqual({ fit: [], boost: [] });
+  it("ignores single occurrences and unusable durations", () => {
+    const state: AppState = {
+      tasks: [],
+      history: [
+        completed("a", "One off", localNoon(0), localNoon(0) + DAY_MS),
+        completed("b", "Bad duration", localNoon(1), localNoon(1) - DAY_MS),
+      ],
+    };
+    expect(repeatedTaskPatterns(state)).toEqual([]);
+    expect(recommendedDeadlineAdvice("One off", [])).toBeNull();
   });
 });

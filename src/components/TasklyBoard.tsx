@@ -1,4 +1,3 @@
-import { DailyCheckIn } from "./DailyCheckIn";
 import { EmptyState } from "./EmptyState";
 import { HistoryItem } from "./HistoryItem";
 import { InsightPanel } from "./InsightPanel";
@@ -34,7 +33,6 @@ const VIEWS: { id: TaskFilter; label: string }[] = [
 export function TasklyBoard({
   user,
   initialState,
-  initialInsights,
   teams,
   invites,
   focusInviteId = null,
@@ -52,7 +50,6 @@ export function TasklyBoard({
   const board = useTaskBoard({
     user,
     initialState,
-    initialInsights,
     teams,
     invites,
     focusInviteId,
@@ -105,20 +102,9 @@ export function TasklyBoard({
     counts,
     visibleTasks,
     stats,
-    today,
-    checkInOpen,
-    checkIn,
     baseline,
     deadlinePatterns,
-    suggestions,
     addNudge,
-    bestFit,
-    bestFitAvailable,
-    insightError,
-    handleSaveCheckIn,
-    handleSkipCheckIn,
-    toggleBestFit,
-    revealTask,
   } = board;
 
   const pendingLabel = workspace === "team" ? "Team tasks" : "To do";
@@ -241,26 +227,11 @@ export function TasklyBoard({
         </aside>
 
         <div className="app__content">
-          {workspace === "private" && checkInOpen ? (
-            <DailyCheckIn
-              day={today}
-              onSave={handleSaveCheckIn}
-              onSkip={handleSkipCheckIn}
-            />
-          ) : null}
-
           {workspace === "private" ? (
             <InsightPanel
               baseline={baseline}
-              checkIn={checkIn}
-              suggestions={suggestions}
               patterns={deadlinePatterns}
               nudge={addNudge}
-              error={insightError}
-              bestFitAvailable={bestFitAvailable}
-              bestFit={bestFit}
-              onToggleBestFit={toggleBestFit}
-              onShowTask={revealTask}
             />
           ) : null}
 
@@ -398,13 +369,7 @@ export function TasklyBoard({
                   </div>
 
                   {state.tasks.length > 0 ? (
-                    <TaskToolbar
-                      sort={sort}
-                      onSortChange={handleSortChange}
-                      bestFitAvailable={bestFitAvailable}
-                      bestFit={bestFit}
-                      onToggleBestFit={toggleBestFit}
-                    />
+                    <TaskToolbar sort={sort} onSortChange={handleSortChange} />
                   ) : null}
 
                   {state.tasks.length === 0 ? (
