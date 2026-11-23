@@ -2,6 +2,10 @@ import type { AppState } from "../types";
 
 export const DAY_MS = 86_400_000;
 export const BASELINE_ACTIVE_DAYS = 7;
+/** A finishing streak needs at least three days of real completions. */
+export const MIN_BASELINE_COMPLETION_DAYS = 3;
+/** Deadline advice needs a few samples before it is trustworthy. */
+export const MIN_PATTERN_SAMPLES = 3;
 
 function cleanText(value: unknown, max: number): string {
   return String(value ?? "")
@@ -45,13 +49,37 @@ function overlapCount(a: Set<string>, b: Set<string>): number {
   return count;
 }
 
-function median(values: number[]): number {
+/** Linear-interpolated percentile; identical input always gives identical output. */
+function percentile(values: number[], fraction: number): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? (sorted[middle - 1] + sorted[middle]) / 2
-    : sorted[middle];
+  const position = (sorted.length - 1) * fraction;
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  if (lower === upper) return sorted[lower];
+  return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
+}
+
+function median(values: number[]): number {
+  return percentile(values, 0.5);
+}
+
+function roundDays(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function dayLabel(value: number): string {
+  return value === 1 ? "day" : "days";
+}
+
+function formatDays(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(roundDays(value));
+}
+
+/** Human-readable spread, collapsing identical bounds into one value. */
+export function formatDurationRange(low: number, high: number): string {
+  if (low === high) return `about ${formatDays(low)} ${dayLabel(low)}`;
+  return `${formatDays(low)}–${formatDays(high)} days`;
 }
 
 export type DayActivity = {
@@ -63,8 +91,10 @@ export type DayActivity = {
 export type PersonalBaseline = {
   activeDays: DayActivity[];
   dayCount: number;
+  /** Days in the observation window with at least one completion. */
+  completionDays: number;
   ready: boolean;
-  /** Average completed tasks per active day in the first seven active days. */
+  /** Average completed tasks per finishing day in the first seven active days. */
   dailyStreak: number;
   averageAdded: number;
 };
@@ -101,13 +131,17 @@ export function personalBaseline(state: AppState): PersonalBaseline {
   const window = activeDays.slice(0, BASELINE_ACTIVE_DAYS);
   const completed = window.reduce((sum, day) => sum + day.completed, 0);
   const added = window.reduce((sum, day) => sum + day.added, 0);
-  const ready = activeDays.length >= BASELINE_ACTIVE_DAYS && completed > 0;
+  const completionDays = window.filter((day) => day.completed > 0).length;
+  const ready =
+    activeDays.length >= BASELINE_ACTIVE_DAYS &&
+    completionDays >= MIN_BASELINE_COMPLETION_DAYS;
 
   return {
     activeDays,
     dayCount: activeDays.length,
+    completionDays,
     ready,
-    dailyStreak: ready ? Math.max(1, Math.round(completed / window.length)) : 0,
+    dailyStreak: ready ? Math.max(1, Math.round(completed / completionDays)) : 0,
     averageAdded: ready ? Math.max(1, Math.round(added / window.length)) : 0,
   };
 }
@@ -132,14 +166,16 @@ export function addLimitNudge(
   const added = addedOnDay(state, localDayKey(now));
   if (added < baseline.dailyStreak) return null;
 
-  return `You've added ${added} tasks today. Your 7-day streak is about ${baseline.dailyStreak} finished tasks a day — consider finishing these before adding more.`;
+  return `You've added ${added} tasks today. Your 7-day streak is about ${baseline.dailyStreak} finished tasks on a typical finishing day — consider finishing these before adding more.`;
 }
 
 export type RepeatedTaskPattern = {
   key: string;
   title: string;
   count: number;
+  lowDays: number;
   medianDays: number;
+  highDays: number;
   recommendedDays: number;
 };
 
@@ -158,19 +194,23 @@ export function repeatedTaskPatterns(state: AppState): RepeatedTaskPattern[] {
   const patterns: RepeatedTaskPattern[] = [];
 
   for (const [key, items] of groups) {
-    if (items.length < 2) continue;
+    if (items.length < MIN_PATTERN_SAMPLES) continue;
     const durations = items
       .map((item) => (item.completedAt - item.createdAt) / DAY_MS)
       .filter((days) => Number.isFinite(days) && days > 0 && days < 180);
-    if (durations.length === 0) continue;
+    if (durations.length < MIN_PATTERN_SAMPLES) continue;
 
-    const medianDays = Math.round(median(durations) * 10) / 10;
+    const lowDays = roundDays(percentile(durations, 0.25));
+    const medianDays = roundDays(median(durations));
+    const highDays = roundDays(percentile(durations, 0.75));
     const last = items[items.length - 1];
     patterns.push({
       key,
       title: cleanText(stripTaskSuffix(last.title), 200) || key,
       count: items.length,
+      lowDays,
       medianDays,
+      highDays,
       recommendedDays: Math.max(1, Math.ceil(medianDays) + 1),
     });
   }
@@ -196,7 +236,8 @@ export function recommendedDeadlineAdvice(
   const match = patterns.find((pattern) => patternMatchesTitle(pattern, title));
   if (!match) return null;
 
-  return `Based on your ${match.count} similar tasks, a deadline of about ${match.recommendedDays} day${
-    match.recommendedDays === 1 ? "" : "s"
-  } usually works.`;
+  const range = formatDurationRange(match.lowDays, match.highDays);
+  return `Based on your ${match.count} similar tasks (usually ${range}), a deadline of about ${match.recommendedDays} ${dayLabel(
+    match.recommendedDays,
+  )} usually works.`;
 }

@@ -4,7 +4,10 @@ import {
   addLimitNudge,
   BASELINE_ACTIVE_DAYS,
   DAY_MS,
+  formatDurationRange,
   localDayKey,
+  MIN_BASELINE_COMPLETION_DAYS,
+  MIN_PATTERN_SAMPLES,
   personalBaseline,
   recommendedDeadlineAdvice,
   repeatedTaskPatterns,
@@ -85,6 +88,7 @@ describe("personal baseline and add nudge", () => {
 
     expect(baseline.ready).toBe(true);
     expect(baseline.dayCount).toBe(10);
+    expect(baseline.completionDays).toBe(7);
     expect(baseline.dailyStreak).toBe(6);
     expect(baseline.averageAdded).toBe(10);
   });
@@ -95,6 +99,59 @@ describe("personal baseline and add nudge", () => {
     expect(baseline.ready).toBe(false);
     expect(baseline.dailyStreak).toBe(0);
     expect(addLimitNudge(state, baseline, localNoon(8))).toBeNull();
+  });
+
+  it("bases the streak on finishing days, not days that only added tasks", () => {
+    const tasks: Task[] = [];
+    const history: CompletedTask[] = [];
+    const finishingDays = new Set([0, 3, 6]);
+
+    for (let day = 0; day < BASELINE_ACTIVE_DAYS; day += 1) {
+      const createdAt = localNoon(day) - 3 * 60 * 60 * 1000;
+      tasks.push(task(`open-${day}`, `Open ${day}`, { createdAt }));
+      if (finishingDays.has(day)) {
+        for (let index = 0; index < 3; index += 1) {
+          history.push(
+            completed(
+              `done-${day}-${index}`,
+              `Done ${day}-${index}`,
+              createdAt,
+              localNoon(day) + 2 * 60 * 60 * 1000,
+            ),
+          );
+        }
+      }
+    }
+
+    const baseline = personalBaseline({ tasks, history });
+    expect(baseline.dayCount).toBe(7);
+    expect(baseline.completionDays).toBe(3);
+    expect(baseline.ready).toBe(true);
+    expect(baseline.dailyStreak).toBe(3);
+  });
+
+  it("does not unlock on added-only days or too few finishing days", () => {
+    const addedOnly: AppState = {
+      tasks: Array.from({ length: 7 }, (_, day) =>
+        task(`open-${day}`, `Open ${day}`, { createdAt: localNoon(day) }),
+      ),
+      history: [],
+    };
+    expect(personalBaseline(addedOnly).ready).toBe(false);
+
+    const sparse = personalBaseline(baselineState(7, 1));
+    expect(sparse.completionDays).toBe(7);
+    expect(MIN_BASELINE_COMPLETION_DAYS).toBe(3);
+
+    const twoFinishingDays = baselineState(7, 1);
+    twoFinishingDays.history = twoFinishingDays.history.filter(
+      (item) =>
+        localDayKey(item.completedAt) === localDayKey(localNoon(0)) ||
+        localDayKey(item.completedAt) === localDayKey(localNoon(1)),
+    );
+    const baseline = personalBaseline(twoFinishingDays);
+    expect(baseline.completionDays).toBe(2);
+    expect(baseline.ready).toBe(false);
   });
 
   it("nudges at the streak without blocking more tasks", () => {
@@ -135,10 +192,17 @@ describe("repeated task deadlines", () => {
 
     const patterns = repeatedTaskPatterns(state);
     expect(patterns).toHaveLength(1);
-    expect(patterns[0]).toMatchObject({ count: 3, medianDays: 3, recommendedDays: 4 });
+    expect(patterns[0]).toMatchObject({
+      count: 3,
+      lowDays: 2,
+      medianDays: 3,
+      highDays: 4,
+      recommendedDays: 4,
+    });
 
     const advice = recommendedDeadlineAdvice("Review report #4", patterns);
     expect(advice).toContain("3 similar tasks");
+    expect(advice).toContain("2–4 days");
     expect(advice).toContain("4 days");
     expect(recommendedDeadlineAdvice("Write launch plan", patterns)).toBeNull();
   });
@@ -153,5 +217,23 @@ describe("repeated task deadlines", () => {
     };
     expect(repeatedTaskPatterns(state)).toEqual([]);
     expect(recommendedDeadlineAdvice("One off", [])).toBeNull();
+  });
+
+  it("waits for at least three usable samples before advising", () => {
+    expect(MIN_PATTERN_SAMPLES).toBe(3);
+    const state: AppState = {
+      tasks: [],
+      history: [
+        completed("a", "Review report #1", localNoon(0), localNoon(0) + 2 * DAY_MS),
+        completed("b", "Review report #2", localNoon(3), localNoon(3) + 4 * DAY_MS),
+      ],
+    };
+    expect(repeatedTaskPatterns(state)).toEqual([]);
+  });
+
+  it("formats a duration spread for the panel and advice", () => {
+    expect(formatDurationRange(2, 4)).toBe("2–4 days");
+    expect(formatDurationRange(0.2, 0.2)).toBe("about 0.2 days");
+    expect(formatDurationRange(1, 1)).toBe("about 1 day");
   });
 });

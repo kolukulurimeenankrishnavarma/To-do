@@ -3,9 +3,11 @@ import { savePrivateState, saveTeamState } from "./api";
 import { taskId } from "./id";
 import {
   addLimitNudge,
+  localDayKey,
   personalBaseline,
   repeatedTaskPatterns,
 } from "./insights";
+import { readNudgeDay, rememberNudgeDay } from "./nudgePreference";
 import { appendProgressEntry, clampProgress } from "./progress";
 import { canManage } from "./taskPermissions";
 import { emptyState } from "./storage";
@@ -99,6 +101,9 @@ function initialTeamId(teams: TeamView[]): string | null {
   const [enteringTaskId, setEnteringTaskId] = useState<string | null>(null);
   const [enteringHistoryId, setEnteringHistoryId] = useState<string | null>(null);
   const [historyFlash, triggerHistoryFlash] = useTransientFlag(750);
+  // Read once per mount: a nudge already shown today stays muted this session,
+  // but one triggered now remains visible until the next reload.
+  const [nudgeShownDay] = useState<string | null>(() => readNudgeDay());
 
   const pendingCompletions = useRef(new Set<string>());
   const privateLocalSnapshot = useRef(JSON.stringify(initialState));
@@ -151,10 +156,18 @@ function initialTeamId(teams: TeamView[]): string | null {
     () => (baseline.ready ? repeatedTaskPatterns(privateState) : []),
     [privateState, baseline.ready],
   );
-  const addNudge =
+  const today = localDayKey(now);
+  const rawNudge =
     workspace === "private"
       ? addLimitNudge(privateState, baseline, now)
       : null;
+  // Local-only: a nudge seen in an earlier session today stays muted.
+  const addNudge = rawNudge && nudgeShownDay !== today ? rawNudge : null;
+
+  useEffect(() => {
+    if (!rawNudge || readNudgeDay() === today) return;
+    rememberNudgeDay(today);
+  }, [rawNudge, today]);
 
   // Keep local team data in sync when membership changes, a new team is added,
   // or another tab updates shared work.

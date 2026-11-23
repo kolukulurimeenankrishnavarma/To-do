@@ -2,7 +2,11 @@ import type {
   PersonalBaseline,
   RepeatedTaskPattern,
 } from "../lib/insights";
-import { BASELINE_ACTIVE_DAYS } from "../lib/insights";
+import {
+  BASELINE_ACTIVE_DAYS,
+  formatDurationRange,
+  MIN_BASELINE_COMPLETION_DAYS,
+} from "../lib/insights";
 
 type InsightPanelProps = {
   baseline: PersonalBaseline;
@@ -34,8 +38,8 @@ export function InsightPanel({ baseline, patterns, nudge }: InsightPanelProps) {
       {baseline.ready ? (
         <p className="insight-panel__summary">
           Based on your first {BASELINE_ACTIVE_DAYS} active days, you finish about{" "}
-          <strong>{baseline.dailyStreak} tasks a day</strong>. That is your streak —
-          a guide, never a limit.
+          <strong>{baseline.dailyStreak} tasks on a finishing day</strong>. That is
+          your streak — a guide, never a limit.
         </p>
       ) : (
         <div className="insight-panel__learning">
@@ -44,8 +48,9 @@ export function InsightPanel({ baseline, patterns, nudge }: InsightPanelProps) {
             <strong>
               {baseline.dayCount} of {BASELINE_ACTIVE_DAYS}
             </strong>{" "}
-            active days observed. Recommendations unlock after your seventh active
-            day.
+            active days and {baseline.completionDays} finishing days observed.
+            Recommendations unlock after your seventh active day and at least{" "}
+            {MIN_BASELINE_COMPLETION_DAYS} finishing days.
           </p>
           <div
             className="insight-panel__bar"
@@ -79,8 +84,8 @@ export function InsightPanel({ baseline, patterns, nudge }: InsightPanelProps) {
                 <div className="insight-list__text">
                   <strong className="insight-list__title">{pattern.title}</strong>
                   <span className="insight-list__reason">
-                    {pattern.count} finished · usually {pattern.medianDays}{" "}
-                    {dayLabel(pattern.medianDays)}
+                    {pattern.count} finished · usually{" "}
+                    {formatDurationRange(pattern.lowDays, pattern.highDays)}
                   </span>
                 </div>
                 <span className="insight-list__badge">

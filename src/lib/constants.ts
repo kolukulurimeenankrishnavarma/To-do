@@ -1,5 +1,6 @@
 export const TAB_TEAM_KEY = "taskly.v4.team";
 export const SORT_KEY = "taskly.v4.sort";
+export const NUDGE_DAY_KEY = "taskly.v6.nudge.day";
 
 export const MAX_PROGRESS_LOG = 100;
 export const MAX_NOTE_LENGTH = 280;

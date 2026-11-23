@@ -333,12 +333,14 @@ React-only enhancements:
 - **Stats summary** — pending, overdue, and completed totals
 - **Inline title editing** — click a task or history title to rename it in
   place; `Enter` or blur saves, `Esc` cancels
-- **Private recommendations** — after seven active private days, Taskly derives
-  a daily completion streak from your own history. Adding tasks at or above that
-  streak shows a friendly nudge, never a block. Repeated task titles with
-  recorded durations get an advisory deadline suggestion while you type. Every
-  recommendation is per-user, rule-based, and advisory only; nothing is stored
-  server-side and the team workspace is unchanged.
+- **Private recommendations** — after seven active private days with at least
+  three finishing days, Taskly derives a completion streak from your own history.
+  Adding tasks at or above that streak shows a friendly nudge at most once per
+  local day, never a block. Repeated task titles with at least three recorded
+  durations get an advisory deadline range and suggestion while you type. Every
+  recommendation is per-user, rule-based, and advisory only; only the nudge's
+  last-shown day is kept in browser storage, nothing is stored server-side, and
+  the team workspace is unchanged.
 
 ## Storage format
 
@@ -536,6 +538,8 @@ src/
     id.ts                 local task IDs
     insights.ts           per-user baseline, nudges, and deadline advice
     insights.test.ts      recommendation-engine unit tests
+    nudgePreference.ts    local last-shown day for the streak nudge
+    nudgePreference.test.ts local nudge-day preference tests
     popoverPlacement.ts   keeps popovers inside the viewport
     progress.ts           clamping and note-aware progress entries
     snapshotHistory.ts    bounded history of locally saved snapshots
@@ -617,6 +621,7 @@ Unit tests run from both source trees:
 - `src/lib/auth.test.ts` — name, email, mobile, and password validation
 - `src/lib/tasks.test.ts` — filters, sorting, completion, and statistics
 - `src/lib/insights.test.ts` — baseline, add nudge, and repeated deadlines
+- `src/lib/nudgePreference.test.ts` — local once-per-day nudge preference
 - `src/lib/date.test.ts` — deadline labels, picker helpers, and timestamps
 - `src/lib/api.test.ts` — typed API responses, including email availability
 - `src/lib/taskPermissions.test.ts` — assignee-only client-side task rules
@@ -644,7 +649,8 @@ with task unassignment, team deletion, the full no-SMTP password reset flow,
 session invalidation after a reset, session persistence and logout, exact
 progress timestamps, the deadline picker, progress notes and persistence,
 completion/history/restore, sidebar filters/sort/stats, inline rename, the
-seven-day streak nudge, advisory repeated-task deadlines with team isolation,
+seven-day streak nudge (once per day), sampled advisory deadline ranges with
+team isolation,
 the persisted light/dark toggle, and dark mode. The responsive checks assert real
 element bounds and text wrapping at 320px, 360px, 390px, 640px (200% zoom),
 667×375 landscape, 768px, 1024px, 1440px, and 1920px, including long names,

@@ -2172,10 +2172,17 @@ test("the add nudge follows the seven-day streak and never blocks more tasks", a
   await addTask(page, "Today 6");
   await expect(page.locator("#task-add-nudge")).toContainText("6 tasks today");
   await expect(page.locator("#task-add-nudge")).toContainText("streak is about 6");
+  await expect(page.locator("#insight-nudge")).toBeVisible();
 
   await addTask(page, "Today 7");
   await expect(page.locator("#task-add-nudge")).toBeVisible();
   await expect(page.locator("#task-list .item")).toHaveCount(7);
+
+  // The same nudge is not repeated after a reload on the same local day.
+  await page.reload();
+  await expect(page.locator(".app__title")).toHaveText("Taskly");
+  await expect(page.locator("#task-add-nudge")).toHaveCount(0);
+  await expect(page.locator("#insight-nudge")).toHaveCount(0);
 });
 
 test("repeated tasks give advisory deadlines in private only", async ({ page }) => {
@@ -2184,6 +2191,9 @@ test("repeated tasks give advisory deadlines in private only", async ({ page }) 
 
   await page.fill("#task-input", "Review report #99");
   await expect(page.locator("#deadline-advice")).toContainText("42 similar tasks");
+  await expect(page.locator("#deadline-advice")).toContainText(
+    "usually about 0.2 days",
+  );
   await expect(page.locator("#deadline-advice")).toContainText("about 2 days");
   await expect(page.locator("#deadline-advice")).toContainText(
     "Your deadline stays your choice",
