@@ -235,6 +235,21 @@ function seededBaselineState(
   return { tasks: [], history };
 }
 
+/** One finished task only: closest-match advice without a 3-sample pattern. */
+function seededSingleSimilarState(): { tasks: DbTask[]; history: DbTask[] } {
+  return {
+    tasks: [],
+    history: [
+      dbTask(
+        "similar-done",
+        "Draft project brief #1",
+        noonDaysAgo(4),
+        noonDaysAgo(2),
+      ),
+    ],
+  };
+}
+
 async function seedPrivateState(
   page: Page,
   state: { tasks: DbTask[]; history: DbTask[] },
@@ -2199,8 +2214,74 @@ test("repeated tasks give advisory deadlines in private only", async ({ page }) 
     "Your deadline stays your choice",
   );
 
+  // Closest-match advice is shown alongside the sampled range, never instead.
+  await expect(page.locator("#similar-deadline-advice")).toContainText(
+    "Closest past task: “Review report”",
+  );
+  await expect(page.locator("#similar-deadline-advice")).toContainText(
+    "strong match",
+  );
+
   await createTeam(page);
   await expect(page.locator("#insight-panel")).toHaveCount(0);
   await page.fill("#task-input", "Review report #100");
   await expect(page.locator("#deadline-advice")).toHaveCount(0);
+  await expect(page.locator("#similar-deadline-advice")).toHaveCount(0);
+});
+
+test("one similar past task advises a deadline in private only", async ({
+  page,
+}) => {
+  await signUp(page);
+  await seedPrivateState(page, seededSingleSimilarState());
+
+  await page.fill("#task-input", "Draft project brief #2");
+  await expect(page.locator("#similar-deadline-advice")).toContainText(
+    "Closest past task: “Draft project brief”",
+  );
+  await expect(page.locator("#similar-deadline-advice")).toContainText(
+    "about 2 days",
+  );
+  await expect(page.locator("#similar-deadline-advice")).toContainText(
+    "A deadline of about 3 days",
+  );
+  // A single sample is too thin for the aggregate range advice.
+  await expect(page.locator("#deadline-advice")).toHaveCount(0);
+
+  await page.fill("#task-input", "Write launch plan");
+  await expect(page.locator("#similar-deadline-advice")).toHaveCount(0);
+
+  await createTeam(page);
+  await page.fill("#task-input", "Draft project brief #3");
+  await expect(page.locator("#similar-deadline-advice")).toHaveCount(0);
+});
+
+test("the next-task hint is advisory and never reorders the list", async ({
+  page,
+}) => {
+  await signUp(page);
+  const state = seededBaselineState("Review report");
+  state.tasks.push(dbTask("hint-open", "Review report #99", noonDaysAgo(5)));
+  state.tasks.push(dbTask("new-other", "Write launch plan", noonDaysAgo(1)));
+  await seedPrivateState(page, state);
+
+  await expect(page.locator("#next-task-hint")).toContainText(
+    "Review report #99",
+  );
+  await expect(page.locator("#next-task-hint")).toContainText(
+    "similar to “Review report”",
+  );
+  await expect(page.locator("#next-task-hint")).toContainText(
+    "your list order never changes",
+  );
+  await expect(page.locator("#next-task-hint button")).toHaveCount(0);
+
+  // The hinted task is older, so the default newest-first list stays untouched.
+  await expect(page.locator("#task-list .item").first()).toContainText(
+    "Write launch plan",
+  );
+
+  await createTeam(page);
+  await expect(page.locator("#insight-panel")).toHaveCount(0);
+  await expect(page.locator("#next-task-hint")).toHaveCount(0);
 });

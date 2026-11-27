@@ -7,9 +7,13 @@ import {
   presetDeadline,
   timeInputValue,
 } from "../lib/date";
-import { recommendedDeadlineAdvice, type RepeatedTaskPattern } from "../lib/insights";
+import {
+  closestTaskDeadlineAdvice,
+  recommendedDeadlineAdvice,
+  type RepeatedTaskPattern,
+} from "../lib/insights";
 import { useTransientFlag } from "../lib/useTransientFlag";
-import type { PublicUser, Workspace } from "../types";
+import type { CompletedTask, PublicUser, Workspace } from "../types";
 import { DeadlinePicker } from "./DeadlinePicker";
 
 type TaskFormProps = {
@@ -19,6 +23,7 @@ type TaskFormProps = {
   currentUserId: string;
   nudge?: string | null;
   deadlinePatterns?: RepeatedTaskPattern[];
+  history?: CompletedTask[];
   onAdd: (
     title: string,
     deadline: number | null,
@@ -33,6 +38,7 @@ export function TaskForm({
   currentUserId,
   nudge = null,
   deadlinePatterns = [],
+  history = [],
   onAdd,
 }: TaskFormProps) {
   const [title, setTitle] = useState("");
@@ -50,6 +56,12 @@ export function TaskForm({
   const deadlineAdvice =
     workspace === "private"
       ? recommendedDeadlineAdvice(title.trim(), deadlinePatterns)
+      : null;
+  // Lower-confidence advice from one similar past task; shown alongside the
+  // sampled range above and never applied to the deadline automatically.
+  const similarDeadlineAdvice =
+    workspace === "private"
+      ? closestTaskDeadlineAdvice(title.trim(), history)
       : null;
 
   function showError(message: string) {
@@ -200,6 +212,16 @@ export function TaskForm({
       {deadlineAdvice ? (
         <p className="insight-advice" id="deadline-advice" role="status">
           {deadlineAdvice} Your deadline stays your choice.
+        </p>
+      ) : null}
+
+      {similarDeadlineAdvice ? (
+        <p
+          className="insight-advice"
+          id="similar-deadline-advice"
+          role="status"
+        >
+          {similarDeadlineAdvice} Your deadline stays your choice.
         </p>
       ) : null}
     </section>

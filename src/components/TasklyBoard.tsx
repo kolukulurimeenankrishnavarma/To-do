@@ -105,6 +105,7 @@ export function TasklyBoard({
     baseline,
     deadlinePatterns,
     addNudge,
+    nextTask,
   } = board;
 
   const pendingLabel = workspace === "team" ? "Team tasks" : "To do";
@@ -232,6 +233,7 @@ export function TasklyBoard({
               baseline={baseline}
               patterns={deadlinePatterns}
               nudge={addNudge}
+              nextTask={nextTask}
             />
           ) : null}
 
@@ -344,6 +346,7 @@ export function TasklyBoard({
                   currentUserId={user.id}
                   nudge={addNudge}
                   deadlinePatterns={deadlinePatterns}
+                  history={workspace === "private" ? state.history : []}
                   onAdd={addTask}
                 />
               ) : null}

@@ -3,14 +3,19 @@ import type { AppState, CompletedTask, Task } from "../types";
 import {
   addLimitNudge,
   BASELINE_ACTIVE_DAYS,
+  closestCompletedTask,
+  closestTaskDeadlineAdvice,
   DAY_MS,
   formatDurationRange,
   localDayKey,
   MIN_BASELINE_COMPLETION_DAYS,
   MIN_PATTERN_SAMPLES,
+  MIN_SIMILARITY,
+  nextTaskHint,
   personalBaseline,
   recommendedDeadlineAdvice,
   repeatedTaskPatterns,
+  similarityScore,
   titleKey,
 } from "./insights";
 
@@ -41,6 +46,19 @@ function completed(
     ...task(id, title, { createdAt }),
     progress: 100,
     completedAt,
+  };
+}
+
+function completedWithLog(
+  id: string,
+  title: string,
+  createdAt: number,
+  completedAt: number,
+  firstEntryAt: number,
+): CompletedTask {
+  return {
+    ...completed(id, title, createdAt, completedAt),
+    progressLog: [{ value: 5, at: firstEntryAt, note: "started", by: null }],
   };
 }
 
@@ -235,5 +253,140 @@ describe("repeated task deadlines", () => {
     expect(formatDurationRange(2, 4)).toBe("2–4 days");
     expect(formatDurationRange(0.2, 0.2)).toBe("about 0.2 days");
     expect(formatDurationRange(1, 1)).toBe("about 1 day");
+  });
+
+  it("measures duration from the first progress entry when present", () => {
+    const state: AppState = {
+      tasks: [],
+      history: [0, 3, 6].map((offset, index) =>
+        completedWithLog(
+          `log-${index}`,
+          "Review report",
+          localNoon(0),
+          localNoon(offset + 2),
+          localNoon(offset),
+        ),
+      ),
+    };
+
+    // Created-at durations would be 2, 5, and 8 days; the log says 2 each.
+    expect(repeatedTaskPatterns(state)[0]).toMatchObject({
+      lowDays: 2,
+      medianDays: 2,
+      highDays: 2,
+      recommendedDays: 3,
+    });
+    expect(closestCompletedTask("Review report #9", state.history)).toMatchObject({
+      durationDays: 2,
+    });
+  });
+});
+
+describe("similar past task advice", () => {
+  const history: CompletedTask[] = [
+    completed("a", "Review report #1", localNoon(0), localNoon(0) + 2 * DAY_MS),
+    completed("b", "Review report #2", localNoon(3), localNoon(3) + 4 * DAY_MS),
+    completed("c", "Write launch plan", localNoon(4), localNoon(4) + DAY_MS),
+  ];
+
+  it("scores suffix-only titles as exact and containment as partial", () => {
+    expect(similarityScore("Review report", "Review report #7")).toBe(1);
+    expect(MIN_SIMILARITY).toBe(0.45);
+    expect(
+      similarityScore("Quarterly review report", "Review report"),
+    ).toBeGreaterThanOrEqual(MIN_SIMILARITY);
+    expect(similarityScore("Write launch plan", "Review report")).toBe(0);
+    expect(similarityScore("", "Review report")).toBe(0);
+  });
+
+  it("picks the most similar task, breaking ties by recency then title", () => {
+    expect(closestCompletedTask("Review report #9", history)).toMatchObject({
+      title: "Review report",
+      completedAt: localNoon(3) + 4 * DAY_MS,
+      durationDays: 4,
+    });
+
+    const sameDay = [
+      completed("z", "Review report Z", localNoon(1), localNoon(2)),
+      completed("a", "Review report A", localNoon(1), localNoon(2)),
+    ];
+    expect(closestCompletedTask("Review report", sameDay)?.title).toBe(
+      "Review report A",
+    );
+  });
+
+  it("ignores unrelated tasks, empty titles, and unusable durations", () => {
+    expect(closestCompletedTask("", history)).toBeNull();
+    expect(closestCompletedTask("Write launch plan", [history[0]])).toBeNull();
+    expect(
+      closestCompletedTask("Review report", [
+        completed("bad", "Review report", localNoon(2), localNoon(1)),
+      ]),
+    ).toBeNull();
+  });
+
+  it("gives advisory deadline text for strong and possible matches", () => {
+    const strong = closestTaskDeadlineAdvice("Review report #9", history);
+    expect(strong).toContain("Closest past task: “Review report”");
+    expect(strong).toContain("strong match");
+    expect(strong).toContain("about 4 days");
+    expect(strong).toContain("A deadline of about 5 days");
+
+    const possible = closestTaskDeadlineAdvice("Quarterly review report", [
+      history[0],
+    ]);
+    expect(possible).toContain("possible match");
+    expect(
+      closestTaskDeadlineAdvice("Write launch plan", [history[0]]),
+    ).toBeNull();
+  });
+});
+
+describe("next task hint", () => {
+  const history: CompletedTask[] = [
+    completed("a", "Review report #1", localNoon(0), localNoon(0) + 2 * DAY_MS),
+    completed("b", "Draft brief #1", localNoon(1), localNoon(1) + 3 * DAY_MS),
+  ];
+
+  it("suggests a similar open task with advisory text only", () => {
+    const hint = nextTaskHint(
+      [task("open", "Review report #9", { createdAt: localNoon(2) })],
+      history,
+      localNoon(3),
+    );
+    expect(hint?.title).toBe("Review report #9");
+    expect(hint?.reason).toContain("similar to “Review report”");
+    expect(Object.keys(hint ?? {})).toEqual(["title", "reason"]);
+  });
+
+  it("favours overdue, advanced work deterministically", () => {
+    const now = localNoon(10);
+    const tasks = [
+      task("a", "Review report #2", {
+        createdAt: now - DAY_MS,
+        deadline: now + 5 * DAY_MS,
+      }),
+      task("b", "Draft brief #2", {
+        createdAt: now - 2 * DAY_MS,
+        deadline: now - DAY_MS,
+        progress: 80,
+      }),
+    ];
+
+    const hint = nextTaskHint(tasks, history, now);
+    expect(hint?.title).toBe("Draft brief #2");
+    expect(hint?.reason).toContain("overdue");
+    expect(hint?.reason).toContain("80% done");
+  });
+
+  it("stays quiet when nothing open resembles finished work", () => {
+    expect(
+      nextTaskHint(
+        [task("x", "Write launch plan", { createdAt: localNoon(2) })],
+        history,
+        localNoon(3),
+      ),
+    ).toBeNull();
+    expect(nextTaskHint([], history, localNoon(3))).toBeNull();
   });
 });

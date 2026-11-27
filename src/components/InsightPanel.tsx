@@ -1,4 +1,5 @@
 import type {
+  NextTaskHint,
   PersonalBaseline,
   RepeatedTaskPattern,
 } from "../lib/insights";
@@ -12,6 +13,7 @@ type InsightPanelProps = {
   baseline: PersonalBaseline;
   patterns: RepeatedTaskPattern[];
   nudge: string | null;
+  nextTask: NextTaskHint | null;
 };
 
 function dayLabel(count: number): string {
@@ -19,7 +21,12 @@ function dayLabel(count: number): string {
 }
 
 /** Private-only, rule-based recommendations. Never rendered for team work. */
-export function InsightPanel({ baseline, patterns, nudge }: InsightPanelProps) {
+export function InsightPanel({
+  baseline,
+  patterns,
+  nudge,
+  nextTask,
+}: InsightPanelProps) {
   return (
     <section
       className="card insight-panel"
@@ -73,6 +80,16 @@ export function InsightPanel({ baseline, patterns, nudge }: InsightPanelProps) {
         <p className="insight-panel__nudge" id="insight-nudge" role="status">
           {nudge}
         </p>
+      ) : null}
+
+      {nextTask ? (
+        <div className="insight-panel__group" id="next-task-hint">
+          <h3 className="insight-panel__subtitle">Suggested next task</h3>
+          <p className="insight-advice">
+            <strong>{nextTask.title}</strong> — {nextTask.reason}. This is a
+            hint only; your list order never changes.
+          </p>
+        </div>
       ) : null}
 
       {baseline.ready && patterns.length > 0 ? (

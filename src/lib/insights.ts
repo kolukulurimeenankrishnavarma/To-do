@@ -1,4 +1,4 @@
-import type { AppState } from "../types";
+import type { AppState, CompletedTask, Task } from "../types";
 
 export const DAY_MS = 86_400_000;
 export const BASELINE_ACTIVE_DAYS = 7;
@@ -6,6 +6,22 @@ export const BASELINE_ACTIVE_DAYS = 7;
 export const MIN_BASELINE_COMPLETION_DAYS = 3;
 /** Deadline advice needs a few samples before it is trustworthy. */
 export const MIN_PATTERN_SAMPLES = 3;
+/** A single previous task must be this similar before it informs advice. */
+export const MIN_SIMILARITY = 0.45;
+
+const STOPWORDS = new Set([
+  "and",
+  "for",
+  "from",
+  "into",
+  "that",
+  "the",
+  "this",
+  "task",
+  "update",
+  "with",
+  "your",
+]);
 
 function cleanText(value: unknown, max: number): string {
   return String(value ?? "")
@@ -47,6 +63,47 @@ function overlapCount(a: Set<string>, b: Set<string>): number {
   let count = 0;
   for (const word of a) if (b.has(word)) count += 1;
   return count;
+}
+
+function significantWords(title: string): Set<string> {
+  return new Set(
+    titleKey(title)
+      .split(" ")
+      .filter((word) => word.length > 3 && !STOPWORDS.has(word)),
+  );
+}
+
+/**
+ * Deterministic 0–1 title similarity. A title contained in another still scores
+ * highly, so "Review report" matches "Quarterly review report".
+ */
+export function similarityScore(a: string, b: string): number {
+  const keyA = titleKey(a);
+  const keyB = titleKey(b);
+  if (!keyA || !keyB) return 0;
+  if (keyA === keyB) return 1;
+
+  const wordsA = significantWords(a);
+  const wordsB = significantWords(b);
+  if (wordsA.size === 0 || wordsB.size === 0) {
+    return keyA.includes(keyB) || keyB.includes(keyA) ? 0.6 : 0;
+  }
+
+  const shared = overlapCount(wordsA, wordsB);
+  if (shared === 0) return 0;
+  const union = new Set([...wordsA, ...wordsB]).size;
+  const containment = shared / Math.min(wordsA.size, wordsB.size);
+  return Math.max(shared / union, containment * 0.7);
+}
+
+/** Work time starts at the first recorded progress entry when available. */
+function taskDurationDays(item: CompletedTask): number | null {
+  const firstProgress = item.progressLog.find((entry) =>
+    Number.isFinite(entry.at),
+  );
+  const startedAt = firstProgress?.at ?? item.createdAt;
+  const days = (item.completedAt - startedAt) / DAY_MS;
+  return Number.isFinite(days) && days > 0 && days < 180 ? roundDays(days) : null;
 }
 
 /** Linear-interpolated percentile; identical input always gives identical output. */
@@ -196,8 +253,8 @@ export function repeatedTaskPatterns(state: AppState): RepeatedTaskPattern[] {
   for (const [key, items] of groups) {
     if (items.length < MIN_PATTERN_SAMPLES) continue;
     const durations = items
-      .map((item) => (item.completedAt - item.createdAt) / DAY_MS)
-      .filter((days) => Number.isFinite(days) && days > 0 && days < 180);
+      .map(taskDurationDays)
+      .filter((days): days is number => days !== null);
     if (durations.length < MIN_PATTERN_SAMPLES) continue;
 
     const lowDays = roundDays(percentile(durations, 0.25));
@@ -240,4 +297,141 @@ export function recommendedDeadlineAdvice(
   return `Based on your ${match.count} similar tasks (usually ${range}), a deadline of about ${match.recommendedDays} ${dayLabel(
     match.recommendedDays,
   )} usually works.`;
+}
+
+export type SimilarTaskMatch = {
+  title: string;
+  completedAt: number;
+  durationDays: number;
+  similarity: number;
+};
+
+/** Closest single finished task, with deterministic tie-breaking. */
+export function closestCompletedTask(
+  title: string,
+  history: CompletedTask[],
+): SimilarTaskMatch | null {
+  if (!titleKey(title)) return null;
+
+  let best: SimilarTaskMatch | null = null;
+  for (const item of history) {
+    const similarity = similarityScore(title, item.title);
+    if (similarity < MIN_SIMILARITY) continue;
+    const durationDays = taskDurationDays(item);
+    if (durationDays === null) continue;
+
+    const match: SimilarTaskMatch = {
+      title: cleanText(stripTaskSuffix(item.title), 200) || titleKey(item.title),
+      completedAt: item.completedAt,
+      durationDays,
+      similarity: Math.round(similarity * 100) / 100,
+    };
+    if (!best) {
+      best = match;
+      continue;
+    }
+    const newer =
+      match.completedAt > best.completedAt ||
+      (match.completedAt === best.completedAt &&
+        match.title.localeCompare(best.title) < 0);
+    if (
+      match.similarity > best.similarity ||
+      (match.similarity === best.similarity && newer)
+    ) {
+      best = match;
+    }
+  }
+  return best;
+}
+
+/** Lower-confidence advice drawn from one similar task in the private history. */
+export function closestTaskDeadlineAdvice(
+  title: string,
+  history: CompletedTask[],
+): string | null {
+  const match = closestCompletedTask(title, history);
+  if (!match) return null;
+
+  const suggestedDays = Math.max(1, Math.ceil(match.durationDays) + 1);
+  const confidence = match.similarity >= 0.75 ? "strong match" : "possible match";
+  return `Closest past task: “${match.title}” (${confidence}) took ${formatDurationRange(
+    match.durationDays,
+    match.durationDays,
+  )}. A deadline of about ${suggestedDays} ${dayLabel(suggestedDays)} usually works.`;
+}
+
+/** Advisory text only — never carries an id or changes task ordering. */
+export type NextTaskHint = {
+  title: string;
+  reason: string;
+};
+
+/** Advisory next task: only open tasks with a similar finished task qualify. */
+export function nextTaskHint(
+  tasks: Task[],
+  history: CompletedTask[],
+  now: number,
+): NextTaskHint | null {
+  if (tasks.length === 0) return null;
+
+  let best: { task: Task; score: number; reason: string } | null = null;
+
+  for (const task of tasks) {
+    const match = closestCompletedTask(task.title, history);
+    if (!match) continue;
+
+    const notes = [`similar to “${match.title}”`];
+    let score = match.similarity * 12;
+
+    const ageDays = (now - task.createdAt) / DAY_MS;
+    if (Number.isFinite(ageDays) && ageDays > 0) {
+      score += Math.min(8, ageDays / 2);
+      if (ageDays > match.durationDays) {
+        score += 8;
+        notes.push(
+          `older than its usual ${formatDurationRange(match.durationDays, match.durationDays)}`,
+        );
+      }
+    }
+
+    if (task.deadline !== null) {
+      const daysLeft = (task.deadline - now) / DAY_MS;
+      if (daysLeft < 0) {
+        score += 24;
+        notes.push("overdue");
+      } else if (daysLeft < 1) {
+        score += 18;
+        notes.push("due soon");
+      } else if (daysLeft < 3) {
+        score += 10;
+      }
+    }
+
+    if (task.progress >= 60) {
+      score += 12;
+      notes.push(`${task.progress}% done`);
+    }
+
+    const recencyDays = (now - match.completedAt) / DAY_MS;
+    if (recencyDays >= 0 && recencyDays <= 14) {
+      score += ((14 - recencyDays) / 14) * 10;
+    }
+
+    const comesFirst = (other: Task) => {
+      if (!best) return true;
+      const deadline = task.deadline ?? Number.MAX_SAFE_INTEGER;
+      const bestDeadline = other.deadline ?? Number.MAX_SAFE_INTEGER;
+      if (deadline !== bestDeadline) return deadline < bestDeadline;
+      if (task.createdAt !== other.createdAt) {
+        return task.createdAt < other.createdAt;
+      }
+      return task.id.localeCompare(other.id) < 0;
+    };
+
+    if (!best || score > best.score || (score === best.score && comesFirst(best.task))) {
+      best = { task, score, reason: notes.join(" · ") };
+    }
+  }
+
+  return best ? { title: best.task.title, reason: best.reason } : null;
 }

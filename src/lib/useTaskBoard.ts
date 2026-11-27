@@ -4,6 +4,7 @@ import { taskId } from "./id";
 import {
   addLimitNudge,
   localDayKey,
+  nextTaskHint,
   personalBaseline,
   repeatedTaskPatterns,
 } from "./insights";
@@ -155,6 +156,13 @@ function initialTeamId(teams: TeamView[]): string | null {
   const deadlinePatterns = useMemo(
     () => (baseline.ready ? repeatedTaskPatterns(privateState) : []),
     [privateState, baseline.ready],
+  );
+  const nextTask = useMemo(
+    () =>
+      baseline.ready && workspace === "private"
+        ? nextTaskHint(privateState.tasks, privateState.history, now)
+        : null,
+    [baseline.ready, workspace, privateState.tasks, privateState.history, now],
   );
   const today = localDayKey(now);
   const rawNudge =
@@ -712,5 +720,6 @@ function initialTeamId(teams: TeamView[]): string | null {
     baseline,
     deadlinePatterns,
     addNudge,
+    nextTask,
   };
 }
